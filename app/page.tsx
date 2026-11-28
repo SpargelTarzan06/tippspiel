@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { supabase } from '../lib/supabaseClient'
 import NavBar from '../components/NavBar'
 
-const rightGridColumns = '42px 52px 62px 108px 40px 40px 40px 46px'
+const rightGridColumns = '42px 52px 62px 108px 40px 40px 40px 46px 104px'
 
 export default function Home() {
   const [table, setTable] = useState<any[]>([])
@@ -57,10 +57,25 @@ export default function Home() {
         (teamsData || []).map((team) => [team.id, team.logo_url])
       )
 
+      // Form: letzte 5 beendete Tippduelle je Team (gleiche Quelle wie auf der Teamseite)
+      const { data: historyData } = await supabase
+        .from('active_team_match_history')
+        .select('team_id, matchday, result, finished')
+        .eq('finished', true)
+        .order('matchday', { ascending: true })
+
+      const formMap: Record<string, string[]> = {}
+
+      for (const row of historyData || []) {
+        if (!formMap[row.team_id]) formMap[row.team_id] = []
+        formMap[row.team_id].push(row.result)
+      }
+
       const mergedTable = (tableData || []).map((team) => ({
         ...team,
         logo_url: logoMap[team.team_id] ?? null,
         trainer_name: trainerMap[team.team_id] ?? '-',
+        form: (formMap[team.team_id] || []).slice(-5),
       }))
 
       setTable(mergedTable)
@@ -132,7 +147,7 @@ export default function Home() {
               <thead>
                 <tr style={{ background: '#0f172a', color: '#ffffff' }}>
                   <th style={headerStyle}>#</th>
-                  <th style={headerStyle}>Form</th>
+                  <th style={headerStyle}>Bew.</th>
                   <th style={headerStyle}>Logo</th>
                   <th style={headerStyle}>Verein</th>
                   <th style={headerStyle}>Trainer</th>
@@ -143,6 +158,7 @@ export default function Home() {
                   <th style={headerStyle}>Pkt</th>
                   <th style={headerStyle}>Diff</th>
                   <th style={headerStyle}>SP</th>
+                  <th style={headerStyle}>Form</th>
                 </tr>
               </thead>
 
@@ -238,6 +254,10 @@ export default function Home() {
                       }}
                     >
                       {team.special_points ?? 0}
+                    </td>
+
+                    <td style={cellStyle}>
+                      <FormBadges form={team.form} />
                     </td>
                   </tr>
                 ))}
@@ -371,7 +391,7 @@ export default function Home() {
                   scrollbarWidth: 'none',
                 }}
               >
-                <div style={{ minWidth: 430 }}>
+                <div style={{ minWidth: 534 }}>
                   <div
                     style={{
                       display: 'grid',
@@ -391,6 +411,7 @@ export default function Home() {
                     <div style={mobileHeadCell}>U</div>
                     <div style={mobileHeadCell}>N</div>
                     <div style={mobileHeadCell}>SP</div>
+                    <div style={mobileHeadCell}>Form</div>
                   </div>
 
                   {table.map((team) => (
@@ -419,6 +440,16 @@ export default function Home() {
                         value={team.special_points ?? 0}
                         special={(team.special_points ?? 0) > 0}
                       />
+                      <div
+                        style={{
+                          minHeight: 42,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <FormBadges form={team.form} small />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -475,6 +506,51 @@ color: special
       }}
     >
       {value}
+    </div>
+  )
+}
+
+function FormBadges({ form, small }: { form?: string[]; small?: boolean }) {
+  if (!form || form.length === 0) {
+    return <span style={{ color: '#94a3b8', fontWeight: 900 }}>–</span>
+  }
+
+  const size = small ? 17 : 22
+
+  return (
+    <div style={{ display: 'flex', gap: small ? 2 : 3 }}>
+      {form.map((result, index) => {
+        const style =
+          result === 'win'
+            ? { label: 'S', background: '#16a34a', title: 'Sieg' }
+            : result === 'draw'
+            ? { label: 'U', background: '#94a3b8', title: 'Unentschieden' }
+            : result === 'loss'
+            ? { label: 'N', background: '#dc2626', title: 'Niederlage' }
+            : { label: '?', background: '#cbd5e1', title: 'Unbekannt' }
+
+        return (
+          <span
+            key={index}
+            title={style.title}
+            style={{
+              width: size,
+              height: size,
+              borderRadius: 4,
+              background: style.background,
+              color: '#ffffff',
+              fontSize: small ? 10 : 12,
+              fontWeight: 900,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              flexShrink: 0,
+            }}
+          >
+            {style.label}
+          </span>
+        )
+      })}
     </div>
   )
 }
