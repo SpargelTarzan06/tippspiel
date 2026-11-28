@@ -17,6 +17,7 @@ export default function DuellePage() {
   const [loading, setLoading] = useState(true)
   const [activeTab, setActiveTab] = useState<Tab>('bundesliga')
   const [matchday, setMatchday] = useState(1)
+  const [currentMatchday, setCurrentMatchday] = useState(1)
   const [matchdays, setMatchdays] = useState<number[]>([])
   const [clMatchdays, setClMatchdays] = useState<{ matchday: number; phase: string }[]>([])
   const [statusMap, setStatusMap] = useState<Record<number, any>>({})
@@ -134,6 +135,7 @@ const currentDay = getCurrentMatchdayFromDeadlines(
   allDays[0] ?? 1
 )
 
+setCurrentMatchday(currentDay)
 setMatchday(currentDay)
     setLoading(false)
   }
@@ -317,15 +319,7 @@ function getCurrentMatchdayFromDeadlines(
               active={activeTab === 'bundesliga'}
               onClick={() => {
                 setActiveTab('bundesliga')
-                setMatchday(
-  getCurrentMatchdayFromDeadlines(
-    Object.values(statusMap).map((row: any) => ({
-      matchday: row.matchday,
-      deadline_at: row.deadline_at,
-    })),
-    matchdays[0] ?? 1
-  )
-)
+                setMatchday(currentMatchday)
               }}
             >
               Bundesliga-Duelle
@@ -335,7 +329,7 @@ function getCurrentMatchdayFromDeadlines(
               active={activeTab === 'championsLeague'}
               onClick={() => {
                 setActiveTab('championsLeague')
-                setMatchday(clMatchdays[0]?.matchday ?? 7)
+                setMatchday(getCurrentClMatchday(clMatchdays, currentMatchday))
               }}
             >
               Champions-League-Duelle
@@ -704,6 +698,29 @@ function InfoBox({ text }: { text: string }) {
       {text}
     </div>
   )
+}
+
+// Champions-League-Spieltage nutzen dieselben Spieltagsnummern wie die
+// Bundesliga (z. B. CL-Vorrunde = Spieltage 7-16). Aktuell ist daher der
+// letzte CL-Spieltag, der nicht nach dem aktuellen Bundesliga-Spieltag liegt.
+// Vor dem ersten CL-Spieltag wird der erste CL-Spieltag angezeigt.
+function getCurrentClMatchday(
+  clMatchdays: { matchday: number; phase: string }[],
+  currentMatchday: number
+) {
+  const days = clMatchdays.map((row) => row.matchday).sort((a, b) => a - b)
+
+  if (days.length === 0) return 7
+
+  let current = days[0]
+
+  for (const day of days) {
+    if (day <= currentMatchday) {
+      current = day
+    }
+  }
+
+  return current
 }
 
 function getPhaseForMatchday(matchday: number) {
