@@ -11,6 +11,7 @@ export default function ChampionsLeaguePage() {
   const [preliminaryGroups, setPreliminaryGroups] = useState<any[]>([])
   const [mainGroups, setMainGroups] = useState<any[]>([])
   const [matches, setMatches] = useState<any[]>([])
+  const [trainerMap, setTrainerMap] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -30,6 +31,20 @@ export default function ChampionsLeaguePage() {
     }
 
     const seasonId = seasonData.id
+
+    // Trainer (Vorname) je Team, gleiche Quelle wie die Tabelle auf der Startseite
+    const { data: trainerData } = await supabase
+      .from('active_team_trainers')
+      .select('team_id, trainer_name')
+
+    const trainers: Record<string, string> = {}
+
+    for (const row of trainerData || []) {
+      const firstName = getTrainerFirstName(row.trainer_name)
+      if (row.team_id && firstName) trainers[row.team_id] = firstName
+    }
+
+    setTrainerMap(trainers)
 
     const { data: preliminaryData } = await supabase
       .from('active_cl_group_table')
@@ -147,7 +162,7 @@ export default function ChampionsLeaguePage() {
         {activeTab === 'preliminary' && (
           <>
             <SectionTitle title="Vorrunde" />
-            <GroupGrid groups={preliminaryGroups} highlightTop={3} />
+            <GroupGrid groups={preliminaryGroups} highlightTop={3} trainerMap={trainerMap} />
 
 <MatchdayList
   key="preliminary-round"
@@ -163,7 +178,7 @@ export default function ChampionsLeaguePage() {
         {activeTab === 'main' && (
           <>
             <SectionTitle title="Hauptrunde" />
-            <GroupGrid groups={mainGroups} highlightTop={2} />
+            <GroupGrid groups={mainGroups} highlightTop={2} trainerMap={trainerMap} />
 
 <MatchdayList
   key="main-round"
@@ -194,9 +209,11 @@ function SectionTitle({ title }: { title: string }) {
 function GroupGrid({
   groups,
   highlightTop,
+  trainerMap,
 }: {
   groups: any[]
   highlightTop: number
+  trainerMap: Record<string, string>
 }) {
   return (
     <div style={groupGridStyle}>
@@ -245,6 +262,11 @@ if (highlightTop === 2) {
 
                     <td style={{ ...tdStyle, fontWeight: 900 }}>
                       {shortTeamName(team.team_name)}
+                      {trainerMap[team.team_id] && (
+                        <div style={trainerNameStyle}>
+                          {trainerMap[team.team_id]}
+                        </div>
+                      )}
                     </td>
 
                     <td style={tdStyle}>{team.matches_played}</td>
@@ -755,6 +777,14 @@ const thStyle: React.CSSProperties = {
   borderRight: '1px solid rgba(255,255,255,0.16)',
 }
 
+const trainerNameStyle: React.CSSProperties = {
+  marginTop: 2,
+  fontSize: 12,
+  lineHeight: 1.2,
+  fontWeight: 600,
+  color: '#64748b',
+}
+
 const tdStyle: React.CSSProperties = {
   padding: '11px 8px',
   borderBottom: '1px solid #e2e8f0',
@@ -878,4 +908,12 @@ const winnerStyle: React.CSSProperties = {
   color: '#166534',
   fontWeight: 950,
   textAlign: 'center',
+}
+
+// Liefert nur den Vornamen des Trainers (erstes Wort), z. B. "Max Mustermann" -> "Max"
+function getTrainerFirstName(name: string | null | undefined) {
+  if (!name) return ''
+  const trimmed = name.trim()
+  if (!trimmed || trimmed === '-') return ''
+  return trimmed.split(/\s+/)[0]
 }
