@@ -25,6 +25,7 @@ export default function DuellePage() {
   const [bundesligaDuels, setBundesligaDuels] = useState<any[]>([])
   const [clDuels, setClDuels] = useState<any[]>([])
   const [teams, setTeams] = useState<Record<string, Team>>({})
+  const [trainerMap, setTrainerMap] = useState<Record<string, string>>({})
   const [myTeamId, setMyTeamId] = useState<string | null>(null)
   const [activeSeasonName, setActiveSeasonName] = useState('')
   const [seasonId, setSeasonId] = useState('')
@@ -95,6 +96,20 @@ export default function DuellePage() {
     }
 
     setTeams(teamMap)
+
+    // Trainer (Vorname) je Team, gleiche Quelle wie die Tabelle auf der Startseite
+    const { data: trainerData } = await supabase
+      .from('active_team_trainers')
+      .select('team_id, trainer_name')
+
+    const trainers: Record<string, string> = {}
+
+    for (const row of trainerData || []) {
+      const firstName = getTrainerFirstName(row.trainer_name)
+      if (row.team_id && firstName) trainers[row.team_id] = firstName
+    }
+
+    setTrainerMap(trainers)
 
     const allDays = Array.from({ length: 34 }, (_, i) => i + 1)
     setMatchdays(allDays)
@@ -365,6 +380,7 @@ function getCurrentMatchdayFromDeadlines(
                 <BundesligaDuelCard
                   match={myBundesligaMatch}
                   teams={teams}
+                  trainerMap={trainerMap}
                   myTeamId={myTeamId}
                   unlocked={unlocked}
                   highlighted
@@ -386,6 +402,7 @@ function getCurrentMatchdayFromDeadlines(
                       key={match.id}
                       match={match}
                       teams={teams}
+                      trainerMap={trainerMap}
                       myTeamId={myTeamId}
                       unlocked={unlocked}
                     />
@@ -404,6 +421,7 @@ function getCurrentMatchdayFromDeadlines(
               {myClMatch ? (
                 <ClDuelCard
                   match={myClMatch}
+                  trainerMap={trainerMap}
                   myTeamId={myTeamId}
                   unlocked={unlocked}
                   highlighted
@@ -424,6 +442,7 @@ function getCurrentMatchdayFromDeadlines(
                     <ClDuelCard
                       key={match.id}
                       match={match}
+                      trainerMap={trainerMap}
                       myTeamId={myTeamId}
                       unlocked={unlocked}
                     />
@@ -441,12 +460,14 @@ function getCurrentMatchdayFromDeadlines(
 function BundesligaDuelCard({
   match,
   teams,
+  trainerMap,
   myTeamId,
   unlocked,
   highlighted = false,
 }: {
   match: any
   teams: Record<string, Team>
+  trainerMap: Record<string, string>
   myTeamId: string | null
   unlocked: boolean
   highlighted?: boolean
@@ -461,7 +482,12 @@ function BundesligaDuelCard({
   return (
     <div style={duelCardStyle(highlighted)}>
       <div style={duelGridStyle}>
-        <TeamBox team={home} align="right" isMine={match.home_team_id === myTeamId} />
+        <TeamBox
+          team={home}
+          trainer={trainerMap[match.home_team_id]}
+          align="right"
+          isMine={match.home_team_id === myTeamId}
+        />
 
         <ScoreBox
           score={showScore ? `${homeScore} : ${awayScore}` : '- : -'}
@@ -469,7 +495,12 @@ function BundesligaDuelCard({
           highlighted={highlighted}
         />
 
-        <TeamBox team={away} align="left" isMine={match.away_team_id === myTeamId} />
+        <TeamBox
+          team={away}
+          trainer={trainerMap[match.away_team_id]}
+          align="left"
+          isMine={match.away_team_id === myTeamId}
+        />
       </div>
 
       <div style={{ marginTop: 16, textAlign: 'center' }}>
@@ -487,11 +518,13 @@ function BundesligaDuelCard({
 
 function ClDuelCard({
   match,
+  trainerMap,
   myTeamId,
   unlocked,
   highlighted = false,
 }: {
   match: any
+  trainerMap: Record<string, string>
   myTeamId: string | null
   unlocked: boolean
   highlighted?: boolean
@@ -511,13 +544,23 @@ function ClDuelCard({
   return (
     <div style={clDuelCardStyle(highlighted)}>
       <div style={duelGridStyle}>
-        <TeamBox team={match.home_team} align="right" isMine={match.home_team_id === myTeamId} />
+        <TeamBox
+          team={match.home_team}
+          trainer={trainerMap[match.home_team_id]}
+          align="right"
+          isMine={match.home_team_id === myTeamId}
+        />
 
 <ClScoreBox
   score={showScore ? `${homeScore} : ${awayScore}` : '- : -'}
 />
 
-        <TeamBox team={match.away_team} align="left" isMine={match.away_team_id === myTeamId} />
+        <TeamBox
+          team={match.away_team}
+          trainer={trainerMap[match.away_team_id]}
+          align="left"
+          isMine={match.away_team_id === myTeamId}
+        />
       </div>
 
       <div style={{ marginTop: 16, textAlign: 'center' }}>
@@ -539,10 +582,12 @@ function ClDuelCard({
 
 function TeamBox({
   team,
+  trainer,
   align,
   isMine,
 }: {
   team?: Team
+  trainer?: string
   align: 'left' | 'right'
   isMine: boolean
 }) {
@@ -586,6 +631,21 @@ return (
       {isMine ? '⭐ ' : ''}
       {label}
     </span>
+
+    {trainer && (
+      <span
+        style={{
+          marginTop: -4,
+          fontSize: 12,
+          lineHeight: 1.2,
+          fontWeight: 600,
+          color: '#64748b',
+          wordBreak: 'break-word',
+        }}
+      >
+        {trainer}
+      </span>
+    )}
   </div>
 )
 }
@@ -745,6 +805,14 @@ function getPhaseText(phase: string) {
   if (phase === 'semifinal') return 'Halbfinale'
   if (phase === 'final') return 'Finale'
   return phase
+}
+
+// Liefert nur den Vornamen des Trainers (erstes Wort), z. B. "Max Mustermann" -> "Max"
+function getTrainerFirstName(name: string | null | undefined) {
+  if (!name) return ''
+  const trimmed = name.trim()
+  if (!trimmed || trimmed === '-') return ''
+  return trimmed.split(/\s+/)[0]
 }
 
 function getScore(match: any, side: 'home' | 'away') {
